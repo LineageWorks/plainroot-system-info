@@ -1,0 +1,5 @@
+LATTICE_SYSTEM_INFO_0.1 {
+  global:
+    lattice_system_info_*;
+  local: *;
+};
