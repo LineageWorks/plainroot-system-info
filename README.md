@@ -13,3 +13,7 @@ memory data is available immediately. Memory availability follows the Linux
 The C API is versioned and uses an opaque sampler handle. The C++ header is a
 small RAII wrapper over that API. Consumers can use the Meson pkg-config
 dependency `lattice-system-info`.
+
+## License
+
+Copyright © 2026 Alexei Nasra. This project is licensed under the GNU Lesser General Public License, version 3 or any later version. See [LICENSE](LICENSE) and [COPYING](COPYING).
