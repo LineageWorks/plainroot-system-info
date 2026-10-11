@@ -1,6 +1,6 @@
-# lattice-system-info
+# plainroot-system-info
 
-`lattice-system-info` is a read-only, in-process Linux system metrics library.
+`plainroot-system-info` is a read-only, in-process Linux system metrics library.
 Its first version reports CPU utilization and memory totals from procfs. It
 does not run a daemon, change host policy, or own network, audio, storage, or
 power controls.
@@ -12,7 +12,7 @@ memory data is available immediately. Memory availability follows the Linux
 
 The C API is versioned and uses an opaque sampler handle. The C++ header is a
 small RAII wrapper over that API. Consumers can use the Meson pkg-config
-dependency `lattice-system-info`.
+dependency `plainroot-system-info`.
 
 ## License
 

@@ -1,0 +1,5 @@
+PLAINROOT_SYSTEM_INFO_0.1 {
+  global:
+    plainroot_system_info_*;
+  local: *;
+};

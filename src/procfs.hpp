@@ -1,9 +1,9 @@
-#ifndef LATTICE_SYSTEM_INFO_PROCFS_HPP
-#define LATTICE_SYSTEM_INFO_PROCFS_HPP
+#ifndef PLAINROOT_SYSTEM_INFO_PROCFS_HPP
+#define PLAINROOT_SYSTEM_INFO_PROCFS_HPP
 
 #include <cstdint>
 
-namespace lattice::system_info::detail {
+namespace plainroot::system_info::detail {
 
 struct CpuCounters {
   uint64_t total = 0;
@@ -19,6 +19,6 @@ struct MemoryValues {
 bool read_cpu_counters(CpuCounters* counters);
 bool read_memory(MemoryValues* values);
 
-} // namespace lattice::system_info::detail
+} // namespace plainroot::system_info::detail
 
 #endif

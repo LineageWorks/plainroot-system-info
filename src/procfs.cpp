@@ -4,7 +4,7 @@
 #include <sstream>
 #include <string>
 
-namespace lattice::system_info::detail {
+namespace plainroot::system_info::detail {
 
 bool read_cpu_counters(CpuCounters* counters) {
   std::ifstream input("/proc/stat");
@@ -53,4 +53,4 @@ bool read_memory(MemoryValues* values) {
   return true;
 }
 
-} // namespace lattice::system_info::detail
+} // namespace plainroot::system_info::detail
