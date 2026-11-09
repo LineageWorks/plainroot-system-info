@@ -2,6 +2,7 @@
 #include "sampler_logic.hpp"
 
 #include <plainroot/system_info/system_info.h>
+#include <plainroot/system_info/system_info.hpp>
 
 #include <cmath>
 #include <iostream>
@@ -9,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -130,6 +132,14 @@ void test_network_procfs_parser() {
   CHECK(interfaces[1].receive_bytes == maximum);
   CHECK(interfaces[1].transmit_bytes == maximum);
 
+  const std::string native_name{"eth\xff", 4};
+  std::istringstream native_name_fixture(
+      "h1\nh2\n" + network_record(native_name, "7", "9"));
+  CHECK(parse_network_counters(native_name_fixture, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_OK);
+  CHECK(interfaces.size() == 1);
+  CHECK(interfaces[0].name == native_name);
+
   const auto original = interfaces;
   std::istringstream missing_header("only one line\n");
   CHECK(parse_network_counters(missing_header, &interfaces) ==
@@ -164,6 +174,23 @@ void test_network_procfs_parser() {
   CHECK(parse_network_counters(over_limit, &interfaces) ==
         PLAINROOT_SYSTEM_INFO_RESULT_LIMIT_EXCEEDED);
   CHECK(interfaces.size() == original.size());
+}
+
+void test_cpp_network_snapshot_ownership() {
+  auto snapshot = plainroot::system_info::sample_network();
+  CHECK(snapshot.has_value());
+  if (!snapshot.has_value()) return;
+
+  CHECK(snapshot->timestamp_monotonic_ns != 0);
+  CHECK(snapshot->interfaces.size() <=
+        PLAINROOT_SYSTEM_INFO_MAX_NETWORK_INTERFACES_V1);
+  if (!snapshot->interfaces.empty()) {
+    const std::string expected_name = snapshot->interfaces.front().name;
+    auto moved_snapshot = std::move(*snapshot);
+    snapshot.reset();
+    CHECK(!moved_snapshot.interfaces.empty());
+    CHECK(moved_snapshot.interfaces.front().name == expected_name);
+  }
 }
 
 void test_first_cpu_sample_and_warmup_status() {
@@ -259,6 +286,7 @@ int main() {
   test_cpu_procfs_parser();
   test_memory_procfs_parser();
   test_network_procfs_parser();
+  test_cpp_network_snapshot_ownership();
   test_first_cpu_sample_and_warmup_status();
   test_partial_sources_and_io_error();
   test_counter_reset_reestablishes_baseline();
