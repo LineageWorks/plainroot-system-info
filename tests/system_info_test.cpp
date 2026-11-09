@@ -5,7 +5,11 @@
 
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace {
 
@@ -22,11 +26,13 @@ void check(bool condition, const char* expression, int line) {
 
 using plainroot::system_info::detail::CpuCounters;
 using plainroot::system_info::detail::MemoryValues;
+using plainroot::system_info::detail::NetworkInterfaceValues;
 using plainroot::system_info::detail::SampleSources;
 using plainroot::system_info::detail::SamplerState;
 using plainroot::system_info::detail::compose_snapshot;
 using plainroot::system_info::detail::parse_cpu_counters;
 using plainroot::system_info::detail::parse_memory;
+using plainroot::system_info::detail::parse_network_counters;
 
 plainroot_system_info_snapshot_v1 empty_snapshot() {
   plainroot_system_info_snapshot_v1 snapshot{};
@@ -85,6 +91,70 @@ void test_memory_procfs_parser() {
       "MemTotal: 18446744073709551615 kB\nMemAvailable: 0 kB\n");
   CHECK(!parse_memory(overflow, &memory));
   CHECK(!parse_memory(valid, nullptr));
+}
+
+std::string network_record(std::string_view name, std::string_view receive,
+                           std::string_view transmit) {
+  return std::string(name) + ": " + std::string(receive) +
+         " 1 2 3 4 5 6 7 " + std::string(transmit) +
+         " 9 10 11 12 13 14 15\n";
+}
+
+void test_network_procfs_parser() {
+  std::vector<NetworkInterfaceValues> interfaces;
+  const auto maximum = std::numeric_limits<uint64_t>::max();
+  std::ostringstream fixture;
+  fixture << "Inter-| Receive | Transmit\n"
+             " face |bytes packets errs drop fifo frame compressed multicast|"
+             "bytes packets errs drop fifo colls carrier compressed\n"
+          << network_record("lo", "42", "84")
+          << network_record("eth0:1", "18446744073709551615",
+                            "18446744073709551615");
+  std::istringstream valid(fixture.str());
+  CHECK(parse_network_counters(valid, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_OK);
+  CHECK(interfaces.size() == 2);
+  CHECK(interfaces[0].name == "lo");
+  CHECK(interfaces[0].receive_bytes == 42);
+  CHECK(interfaces[0].transmit_bytes == 84);
+  CHECK(interfaces[1].name == "eth0:1");
+  CHECK(interfaces[1].receive_bytes == maximum);
+  CHECK(interfaces[1].transmit_bytes == maximum);
+
+  const auto original = interfaces;
+  std::istringstream missing_header("only one line\n");
+  CHECK(parse_network_counters(missing_header, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR);
+  CHECK(interfaces.size() == original.size());
+  CHECK(interfaces[0].name == original[0].name);
+
+  std::istringstream missing_delimiter("h1\nh2\nmalformed record\n");
+  CHECK(parse_network_counters(missing_delimiter, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR);
+  std::istringstream bad_counter(
+      "h1\nh2\n" + network_record("eth0", "12x", "34"));
+  CHECK(parse_network_counters(bad_counter, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR);
+  std::istringstream too_few_counters("h1\nh2\neth0: 1 2 3\n");
+  CHECK(parse_network_counters(too_few_counters, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR);
+
+  std::string long_name(PLAINROOT_SYSTEM_INFO_NETWORK_INTERFACE_NAME_MAX_V1,
+                        'n');
+  std::istringstream oversized_name(
+      "h1\nh2\n" + network_record(long_name, "1", "2"));
+  CHECK(parse_network_counters(oversized_name, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR);
+
+  std::ostringstream many_interfaces;
+  many_interfaces << "h1\nh2\n";
+  for (size_t i = 0;
+       i < PLAINROOT_SYSTEM_INFO_MAX_NETWORK_INTERFACES_V1 + 1; ++i)
+    many_interfaces << network_record("eth0", "1", "2");
+  std::istringstream over_limit(many_interfaces.str());
+  CHECK(parse_network_counters(over_limit, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_LIMIT_EXCEEDED);
+  CHECK(interfaces.size() == original.size());
 }
 
 void test_first_cpu_sample_and_warmup_status() {
@@ -179,6 +249,7 @@ void test_snapshot_argument_validation() {
 int main() {
   test_cpu_procfs_parser();
   test_memory_procfs_parser();
+  test_network_procfs_parser();
   test_first_cpu_sample_and_warmup_status();
   test_partial_sources_and_io_error();
   test_counter_reset_reestablishes_baseline();

@@ -48,7 +48,8 @@ pkg.generate(
 
 system_info_tests = executable(
   'plainroot-system-info-tests',
-  ['tests/system_info_test.cpp', 'src/procfs.cpp', 'src/sampler_logic.cpp'],
+  ['tests/system_info_test.cpp', 'src/network.cpp', 'src/procfs.cpp',
+   'src/sampler_logic.cpp'],
   include_directories: include_directories('include', 'src'),
 )
 test('System information sampling and procfs parsing', system_info_tests)
