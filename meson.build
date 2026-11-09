@@ -14,7 +14,7 @@ project(
 
 system_info_library = library(
   'plainroot-system-info',
-  ['src/procfs.cpp', 'src/sampler.cpp'],
+  ['src/procfs.cpp', 'src/sampler.cpp', 'src/sampler_logic.cpp'],
   include_directories: include_directories('include'),
   cpp_args: ['-DPLAINROOT_SYSTEM_INFO_BUILD', '-fvisibility-inlines-hidden'],
   version: meson.project_version(),
@@ -40,3 +40,18 @@ pkg.generate(
   version: meson.project_version(),
   subdirs: '.',
 )
+
+system_info_tests = executable(
+  'plainroot-system-info-tests',
+  ['tests/system_info_test.cpp', 'src/procfs.cpp', 'src/sampler_logic.cpp'],
+  include_directories: include_directories('include', 'src'),
+)
+test('System information sampling and procfs parsing', system_info_tests)
+
+system_info_c_api_test = executable(
+  'plainroot-system-info-c-api-test',
+  'tests/c_api_test.c',
+  include_directories: include_directories('include'),
+  link_with: system_info_library,
+)
+test('System information C ABI smoke test', system_info_c_api_test)

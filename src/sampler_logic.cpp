@@ -1,0 +1,50 @@
+#include "sampler_logic.hpp"
+
+namespace plainroot::system_info::detail {
+
+plainroot_system_info_result_v1 compose_snapshot(
+    SamplerState* state, const SampleSources& sources, uint64_t timestamp_ns,
+    plainroot_system_info_snapshot_v1* snapshot) {
+  if (state == nullptr || snapshot == nullptr ||
+      snapshot->struct_size < sizeof(*snapshot))
+    return PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT;
+
+  snapshot->valid_fields = 0;
+  snapshot->timestamp_monotonic_ns = timestamp_ns;
+  snapshot->cpu_usage_percent = 0.0;
+  snapshot->memory_total_bytes = 0;
+  snapshot->memory_available_bytes = 0;
+  snapshot->memory_used_bytes = 0;
+
+  if (sources.memory_available) {
+    snapshot->memory_total_bytes = sources.memory.total;
+    snapshot->memory_available_bytes = sources.memory.available;
+    snapshot->memory_used_bytes = sources.memory.used;
+    snapshot->valid_fields |= PLAINROOT_SYSTEM_INFO_MEMORY_VALID;
+  }
+
+  if (sources.cpu_available) {
+    if (state->have_previous_cpu &&
+        sources.cpu.total > state->previous_cpu.total &&
+        sources.cpu.idle >= state->previous_cpu.idle) {
+      const auto total_delta = sources.cpu.total - state->previous_cpu.total;
+      const auto idle_delta = sources.cpu.idle - state->previous_cpu.idle;
+      if (idle_delta <= total_delta) {
+        snapshot->cpu_usage_percent =
+            100.0 * static_cast<double>(total_delta - idle_delta) /
+            static_cast<double>(total_delta);
+        snapshot->valid_fields |= PLAINROOT_SYSTEM_INFO_CPU_VALID;
+      }
+    }
+    state->previous_cpu = sources.cpu;
+    state->have_previous_cpu = true;
+  }
+
+  // OK means at least one procfs source was readable. The validity bits remain
+  // authoritative because a readable first CPU sample has no delta yet.
+  if (sources.cpu_available || sources.memory_available)
+    return PLAINROOT_SYSTEM_INFO_RESULT_OK;
+  return PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR;
+}
+
+} // namespace plainroot::system_info::detail

@@ -37,8 +37,11 @@ enum {
   PLAINROOT_SYSTEM_INFO_MEMORY_VALID = 1u << 1,
 };
 
-/* CPU usage is available after two successful samples. Memory sizes use
- * bytes. The snapshot timestamp uses CLOCK_MONOTONIC nanoseconds. */
+/* CPU usage is available after two readable CPU-counter samples. Total ticks
+ * sum user, nice, system, idle, iowait, irq, softirq, and steal; idle ticks
+ * include iowait. Usage is 100 * (delta_total - delta_idle) / delta_total.
+ * Guest counters are not added twice. Memory sizes use bytes. The snapshot
+ * timestamp uses CLOCK_MONOTONIC ns. */
 typedef struct plainroot_system_info_snapshot_v1 {
   uint32_t struct_size;
   uint32_t valid_fields;
@@ -58,9 +61,12 @@ plainroot_system_info_sampler_create_v1(void);
 PLAINROOT_SYSTEM_INFO_API void plainroot_system_info_sampler_destroy(
     plainroot_system_info_sampler *sampler);
 
-/* CPU validity is clear on the first sample. If one metric source fails, the
- * other can still be returned; IO_ERROR is returned only when no metric was
- * read. `snapshot->struct_size` must be initialized by the caller. */
+/* CPU validity is clear until two CPU-counter samples are available. OK means
+ * at least one procfs source was read; valid_fields is authoritative and can
+ * be zero on a readable CPU warmup sample when memory is unavailable. If one
+ * source fails, the other source can still be returned. IO_ERROR means both
+ * sources were unavailable. On OK, error_buffer is empty. The caller must
+ * initialize `snapshot->struct_size`. */
 PLAINROOT_SYSTEM_INFO_API plainroot_system_info_result_v1
 plainroot_system_info_sampler_sample_v1(
     plainroot_system_info_sampler *sampler,

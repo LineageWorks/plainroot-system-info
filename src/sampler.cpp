@@ -1,14 +1,14 @@
 #include <plainroot/system_info/system_info.h>
 
 #include "procfs.hpp"
+#include "sampler_logic.hpp"
 
 #include <chrono>
 #include <cstdio>
 #include <new>
 
 struct plainroot_system_info_sampler {
-  plainroot::system_info::detail::CpuCounters previous_cpu{};
-  bool have_previous_cpu = false;
+  plainroot::system_info::detail::SamplerState state{};
 };
 
 namespace {
@@ -58,43 +58,15 @@ plainroot_system_info_sampler_sample_v1(
 
   try {
     using namespace plainroot::system_info::detail;
-    CpuCounters current_cpu{};
-    MemoryValues memory{};
-    const bool cpu_available = read_cpu_counters(&current_cpu);
-    const bool memory_available = read_memory(&memory);
-    snapshot->valid_fields = 0;
-    snapshot->timestamp_monotonic_ns = monotonic_now_ns();
-    snapshot->cpu_usage_percent = 0.0;
-    snapshot->memory_total_bytes = 0;
-    snapshot->memory_available_bytes = 0;
-    snapshot->memory_used_bytes = 0;
-
-    if (memory_available) {
-      snapshot->memory_total_bytes = memory.total;
-      snapshot->memory_available_bytes = memory.available;
-      snapshot->memory_used_bytes = memory.used;
-      snapshot->valid_fields |= PLAINROOT_SYSTEM_INFO_MEMORY_VALID;
-    }
-    if (cpu_available) {
-      if (sampler->have_previous_cpu &&
-          current_cpu.total > sampler->previous_cpu.total &&
-          current_cpu.idle >= sampler->previous_cpu.idle) {
-        const auto total_delta = current_cpu.total - sampler->previous_cpu.total;
-        const auto idle_delta = current_cpu.idle - sampler->previous_cpu.idle;
-        if (idle_delta <= total_delta) {
-          snapshot->cpu_usage_percent =
-              100.0 * static_cast<double>(total_delta - idle_delta) /
-              static_cast<double>(total_delta);
-          snapshot->valid_fields |= PLAINROOT_SYSTEM_INFO_CPU_VALID;
-        }
-      }
-      sampler->previous_cpu = current_cpu;
-      sampler->have_previous_cpu = true;
-    }
-    if (memory_available || cpu_available) return PLAINROOT_SYSTEM_INFO_RESULT_OK;
-    set_error(error_buffer, error_buffer_size,
-              "unable to read CPU or memory data from procfs");
-    return PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR;
+    SampleSources sources{};
+    sources.cpu_available = read_cpu_counters(&sources.cpu);
+    sources.memory_available = read_memory(&sources.memory);
+    const auto result = compose_snapshot(&sampler->state, sources,
+                                         monotonic_now_ns(), snapshot);
+    if (result == PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR)
+      set_error(error_buffer, error_buffer_size,
+                "unable to read CPU or memory data from procfs");
+    return result;
   } catch (const std::bad_alloc&) {
     set_error(error_buffer, error_buffer_size, "out of memory while sampling");
     return PLAINROOT_SYSTEM_INFO_RESULT_OUT_OF_MEMORY;
