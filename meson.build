@@ -14,7 +14,12 @@ project(
 
 system_info_library = library(
   'plainroot-system-info',
-  ['src/procfs.cpp', 'src/sampler.cpp', 'src/sampler_logic.cpp'],
+  [
+    'src/network.cpp',
+    'src/procfs.cpp',
+    'src/sampler.cpp',
+    'src/sampler_logic.cpp',
+  ],
   include_directories: include_directories('include'),
   cpp_args: ['-DPLAINROOT_SYSTEM_INFO_BUILD', '-fvisibility-inlines-hidden'],
   version: meson.project_version(),
@@ -36,7 +41,7 @@ pkg = import('pkgconfig')
 pkg.generate(
   system_info_library,
   name: 'plainroot-system-info',
-  description: 'Read-only Linux host CPU and memory information',
+  description: 'Read-only Linux host CPU, memory, and network information',
   version: meson.project_version(),
   subdirs: '.',
 )

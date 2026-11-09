@@ -30,6 +30,8 @@ typedef enum plainroot_system_info_result_v1 {
   PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR = 2,
   PLAINROOT_SYSTEM_INFO_RESULT_OUT_OF_MEMORY = 3,
   PLAINROOT_SYSTEM_INFO_RESULT_INTERNAL_ERROR = 4,
+  PLAINROOT_SYSTEM_INFO_RESULT_BUFFER_TOO_SMALL = 5,
+  PLAINROOT_SYSTEM_INFO_RESULT_LIMIT_EXCEEDED = 6,
 } plainroot_system_info_result_v1;
 
 enum {
@@ -52,6 +54,28 @@ typedef struct plainroot_system_info_snapshot_v1 {
   uint64_t memory_used_bytes;
 } plainroot_system_info_snapshot_v1;
 
+#define PLAINROOT_SYSTEM_INFO_NETWORK_INTERFACE_NAME_MAX_V1 16u
+#define PLAINROOT_SYSTEM_INFO_MAX_NETWORK_INTERFACES_V1 256u
+
+/* One interface's cumulative Linux byte counters. `name` is NUL-terminated;
+ * `name_length` excludes the terminator and counts native interface-name
+ * bytes, which are not guaranteed to be UTF-8. Interface records have a fixed
+ * v1 layout. */
+typedef struct plainroot_system_info_network_interface_v1 {
+  uint32_t interface_index;
+  uint32_t name_length;
+  char name[PLAINROOT_SYSTEM_INFO_NETWORK_INTERFACE_NAME_MAX_V1];
+  uint64_t receive_bytes;
+  uint64_t transmit_bytes;
+} plainroot_system_info_network_interface_v1;
+
+typedef struct plainroot_system_info_network_snapshot_v1 {
+  uint32_t struct_size;
+  uint32_t reserved;
+  uint64_t timestamp_monotonic_ns;
+  size_t interface_count;
+} plainroot_system_info_network_snapshot_v1;
+
 PLAINROOT_SYSTEM_INFO_API uint32_t plainroot_system_info_abi_version(void);
 
 /* Create a sampler for read-only Linux host metrics from procfs. Each sampler
@@ -72,6 +96,19 @@ plainroot_system_info_sampler_sample_v1(
     plainroot_system_info_sampler *sampler,
     plainroot_system_info_snapshot_v1 *snapshot, char *error_buffer,
     size_t error_buffer_size);
+
+/* Reads one bounded snapshot from /proc/net/dev. Interfaces are identified by
+ * the pair of interface index and name; index/name can be reused after
+ * removal. Caller owns the output array. If capacity is insufficient, the
+ * snapshot reports the required interface_count, no array entries are
+ * written, and BUFFER_TOO_SMALL is returned. A zero capacity with a null
+ * array is valid for count queries. The snapshot struct_size must be
+ * initialized by the caller. */
+PLAINROOT_SYSTEM_INFO_API plainroot_system_info_result_v1
+plainroot_system_info_network_sample_v1(
+    plainroot_system_info_network_snapshot_v1 *snapshot,
+    plainroot_system_info_network_interface_v1 *interfaces,
+    size_t interface_capacity, char *error_buffer, size_t error_buffer_size);
 
 #ifdef __cplusplus
 }

@@ -3,12 +3,53 @@
 
 #include <plainroot/system_info/system_info.h>
 
+#include <array>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace plainroot::system_info {
 
 using Snapshot = plainroot_system_info_snapshot_v1;
+
+struct NetworkInterface {
+  uint32_t interface_index = 0;
+  std::string name;
+  uint64_t receive_bytes = 0;
+  uint64_t transmit_bytes = 0;
+};
+
+struct NetworkSnapshot {
+  uint64_t timestamp_monotonic_ns = 0;
+  std::vector<NetworkInterface> interfaces;
+};
+
+inline std::optional<NetworkSnapshot> sample_network(
+    std::string* error = nullptr) {
+  std::array<plainroot_system_info_network_interface_v1,
+             PLAINROOT_SYSTEM_INFO_MAX_NETWORK_INTERFACES_V1>
+      records{};
+  plainroot_system_info_network_snapshot_v1 snapshot{};
+  snapshot.struct_size = sizeof(snapshot);
+  char message[512]{};
+  const auto result = plainroot_system_info_network_sample_v1(
+      &snapshot, records.data(), records.size(), message, sizeof(message));
+  if (error != nullptr) *error = message;
+  if (result != PLAINROOT_SYSTEM_INFO_RESULT_OK) return std::nullopt;
+
+  NetworkSnapshot output{};
+  output.timestamp_monotonic_ns = snapshot.timestamp_monotonic_ns;
+  output.interfaces.reserve(snapshot.interface_count);
+  for (size_t i = 0; i < snapshot.interface_count; ++i) {
+    const auto& record = records[i];
+    output.interfaces.push_back(
+        {record.interface_index,
+         std::string(record.name, record.name_length),
+         record.receive_bytes,
+         record.transmit_bytes});
+  }
+  return output;
+}
 
 class Sampler final {
 public:

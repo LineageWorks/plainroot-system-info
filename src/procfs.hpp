@@ -1,8 +1,12 @@
 #ifndef PLAINROOT_SYSTEM_INFO_PROCFS_HPP
 #define PLAINROOT_SYSTEM_INFO_PROCFS_HPP
 
+#include <plainroot/system_info/system_info.h>
+
 #include <cstdint>
 #include <iosfwd>
+#include <string>
+#include <vector>
 
 namespace plainroot::system_info::detail {
 
@@ -17,10 +21,21 @@ struct MemoryValues {
   uint64_t used = 0;
 };
 
+struct NetworkInterfaceValues {
+  uint32_t interface_index = 0;
+  std::string name;
+  uint64_t receive_bytes = 0;
+  uint64_t transmit_bytes = 0;
+};
+
 bool parse_cpu_counters(std::istream& input, CpuCounters* counters);
 bool parse_memory(std::istream& input, MemoryValues* values);
+plainroot_system_info_result_v1 parse_network_counters(
+    std::istream& input, std::vector<NetworkInterfaceValues>* interfaces);
 bool read_cpu_counters(CpuCounters* counters);
 bool read_memory(MemoryValues* values);
+plainroot_system_info_result_v1 read_network_interfaces(
+    std::vector<NetworkInterfaceValues>* interfaces);
 
 } // namespace plainroot::system_info::detail
 

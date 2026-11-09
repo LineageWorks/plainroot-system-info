@@ -1,9 +1,9 @@
 # plainroot-system-info
 
 `plainroot-system-info` is a read-only, in-process Linux system metrics library.
-Its first version reports CPU utilization and memory totals from procfs. It
-does not run a daemon, change host policy, or own network, audio, storage, or
-power controls.
+It reports CPU utilization and memory totals from procfs, and network interface
+byte counters from `/proc/net/dev`. It does not run a daemon, change host policy,
+or own network, audio, storage, or power controls.
 
 CPU utilization is computed from the difference between two aggregate
 `/proc/stat` samples. Total ticks sum user, nice, system, idle, iowait, irq,
@@ -21,12 +21,27 @@ sample if memory is unavailable. `IO_ERROR` means neither procfs source could
 be read. When one source is unavailable, the other source can still be
 returned.
 
+Network sampling is stateless. Each call returns a monotonic timestamp and a
+bounded list of interface names, kernel interface indices, and cumulative RX/TX
+byte counters. The maximum is 256 interfaces. Names use the kernel's native
+bytes and fit the Linux interface-name limit; they are not guaranteed to be
+UTF-8. Interface identity should be tracked by both index and name because an
+index can be reused after removal. The API reports a complete sample or an
+error; it does not return a partially filled list. The consumer derives rates
+from successive counters and timestamps, and should suppress the first sample
+and any sample after an interface change or counter reset.
+
+The C API accepts a caller-owned array. A null array with zero capacity queries
+the required count and returns `BUFFER_TOO_SMALL` when interfaces exist. The
+C++ `sample_network()` wrapper provides an owned vector for ordinary callers.
+
 The C API is versioned and uses an opaque sampler handle. The C++ header is a
 small RAII wrapper over that API. Consumers can use the Meson pkg-config
 dependency `plainroot-system-info`.
 
-The test suite uses procfs text fixtures to cover parsing, CPU warmup and
-counter-reset behavior, partial source availability, and snapshot validity.
+The test suite uses procfs text fixtures to cover CPU and memory parsing,
+CPU warmup and counter-reset behavior, partial source availability, and
+snapshot validity.
 
 ## License
 
