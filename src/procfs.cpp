@@ -26,15 +26,18 @@ bool add_checked(uint64_t value, uint64_t* total) {
 
 bool parse_cpu_counters(std::istream& input, CpuCounters* counters) {
   if (counters == nullptr) return false;
+  std::string line;
+  if (!std::getline(input, line)) return false;
+  std::istringstream fields(line);
   std::string label;
-  if (!(input >> label) || label != "cpu") return false;
+  if (!(fields >> label) || label != "cpu") return false;
 
   uint64_t value = 0;
   uint64_t total = 0;
   uint64_t idle = 0;
   size_t index = 0;
   std::string token;
-  while (input >> token) {
+  while (fields >> token) {
     if (!parse_unsigned(token, &value)) return false;
     // guest and guest_nice are already included in user and nice.
     if (index < 8 && !add_checked(value, &total)) return false;
@@ -42,7 +45,7 @@ bool parse_cpu_counters(std::istream& input, CpuCounters* counters) {
       return false;
     ++index;
   }
-  if (index < 4 || input.bad() || !input.eof()) return false;
+  if (index < 4 || fields.bad()) return false;
   counters->total = total;
   counters->idle = idle;
   return true;

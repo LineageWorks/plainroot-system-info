@@ -47,6 +47,15 @@ void test_cpu_procfs_parser() {
   CHECK(counters.total == 336);
   CHECK(counters.idle == 205);
 
+  // /proc/stat contains one aggregate "cpu" line followed by per-core lines.
+  // Only the aggregate counters should feed the system-wide CPU percentage.
+  std::istringstream live_shape(
+      "cpu 100 5 20 200 5 3 2 1 10 2\n"
+      "cpu0 900 50 200 100 50 30 20 10 100 20\n");
+  CHECK(parse_cpu_counters(live_shape, &counters));
+  CHECK(counters.total == 336);
+  CHECK(counters.idle == 205);
+
   std::istringstream minimum("cpu 1 2 3 4\n");
   CHECK(parse_cpu_counters(minimum, &counters));
   CHECK(counters.total == 10);
