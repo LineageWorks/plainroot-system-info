@@ -23,9 +23,16 @@ int main(void) {
   CHECK(sampler != NULL);
   if (sampler == NULL) return 1;
 
+  plainroot_system_info_snapshot_v1 invalid_snapshot = {0};
+  invalid_snapshot.struct_size = sizeof(invalid_snapshot);
+  char error[256] = {0};
+  CHECK(plainroot_system_info_sampler_sample_v1(
+            NULL, &invalid_snapshot, error, sizeof(error)) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT);
+  CHECK(error[0] != '\0');
+
   plainroot_system_info_snapshot_v1 snapshot = {0};
   snapshot.struct_size = sizeof(snapshot);
-  char error[256] = {0};
   const plainroot_system_info_result_v1 result =
       plainroot_system_info_sampler_sample_v1(
           sampler, &snapshot, error, sizeof(error));
@@ -60,6 +67,23 @@ int main(void) {
 
   plainroot_system_info_network_snapshot_v1 network = {0};
   network.struct_size = sizeof(network);
+  CHECK(plainroot_system_info_network_sample_v1(
+            NULL, NULL, 0, error, sizeof(error)) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT);
+  CHECK(error[0] != '\0');
+  plainroot_system_info_network_snapshot_v1 invalid_network = {0};
+  invalid_network.struct_size = sizeof(invalid_network) - 1;
+  CHECK(plainroot_system_info_network_sample_v1(
+            &invalid_network, NULL, 0, error, sizeof(error)) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT);
+  CHECK(error[0] != '\0');
+  network.struct_size = sizeof(network);
+  CHECK(plainroot_system_info_network_sample_v1(
+            &network, NULL, 1, error, sizeof(error)) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT);
+  CHECK(error[0] != '\0');
+
+  network.struct_size = sizeof(network);
   const plainroot_system_info_result_v1 count_result =
       plainroot_system_info_network_sample_v1(&network, NULL, 0, error,
                                                sizeof(error));
@@ -68,6 +92,26 @@ int main(void) {
   CHECK(network.interface_count <=
         PLAINROOT_SYSTEM_INFO_MAX_NETWORK_INTERFACES_V1);
   if (count_result == PLAINROOT_SYSTEM_INFO_RESULT_BUFFER_TOO_SMALL) {
+    plainroot_system_info_network_interface_v1 canary = {0};
+    canary.interface_index = 0x12345678;
+    canary.name_length = 1;
+    canary.name[0] = 'x';
+    canary.receive_bytes = 0x123456789abcdef0ULL;
+    canary.transmit_bytes = 0x0fedcba987654321ULL;
+    network.struct_size = sizeof(network);
+    const plainroot_system_info_result_v1 small_result =
+        plainroot_system_info_network_sample_v1(
+            &network, &canary, 0, error, sizeof(error));
+    CHECK(small_result == PLAINROOT_SYSTEM_INFO_RESULT_BUFFER_TOO_SMALL);
+    CHECK(network.interface_count > 0);
+    CHECK(network.interface_count <=
+          PLAINROOT_SYSTEM_INFO_MAX_NETWORK_INTERFACES_V1);
+    CHECK(canary.interface_index == 0x12345678);
+    CHECK(canary.name_length == 1);
+    CHECK(canary.name[0] == 'x');
+    CHECK(canary.receive_bytes == 0x123456789abcdef0ULL);
+    CHECK(canary.transmit_bytes == 0x0fedcba987654321ULL);
+
     plainroot_system_info_network_interface_v1 interfaces[
         PLAINROOT_SYSTEM_INFO_MAX_NETWORK_INTERFACES_V1] = {{0}};
     network.struct_size = sizeof(network);
