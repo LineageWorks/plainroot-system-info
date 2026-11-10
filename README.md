@@ -47,6 +47,13 @@ The C ABI smoke test exercises host sampling and network count queries; when
 interfaces are present, it also verifies buffer-too-small behavior without
 partially writing interface records.
 
+An opt-in integration test uses `unshare --user --map-root-user --net` and
+iproute2 to rename the namespace's loopback interface and create, remove, and
+recreate a veth pair. It verifies the resulting interface snapshots without
+changing host network links. Enable it with
+`-Denable_namespace_tests=true`; the test requires user namespaces and the
+`ip` executable, commonly packaged as iproute2.
+
 ## License
 
 Copyright © 2026 Alexei Nasra. This project is licensed under the GNU Lesser General Public License, version 3 or any later version. See [LICENSE](LICENSE) and [COPYING](COPYING).

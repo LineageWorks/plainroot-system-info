@@ -1,7 +1,6 @@
 #include <plainroot/system_info/system_info.hpp>
 
 #include <fcntl.h>
-#include <linux/if_link.h>
 #include <linux/netlink.h>
 #include <linux/nsfs.h>
 #include <linux/rtnetlink.h>
@@ -9,17 +8,21 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <array>
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -133,6 +136,42 @@ bool rename_interface(unsigned int index, std::string_view new_name) {
   return fail("kernel returned no acknowledgement for interface rename");
 }
 
+bool run_ip(std::initializer_list<const char *> arguments) {
+  std::vector<char *> argv;
+  argv.reserve(arguments.size() + 2);
+  argv.push_back(const_cast<char *>(PLAINROOT_SYSTEM_INFO_TEST_IP_PATH));
+  for (const auto *argument : arguments)
+    argv.push_back(const_cast<char *>(argument));
+  argv.push_back(nullptr);
+
+  const pid_t child = fork();
+  if (child < 0) return fail("unable to start iproute2 test helper");
+  if (child == 0) {
+    execv(argv.front(), argv.data());
+    _exit(127);
+  }
+
+  int status = 0;
+  pid_t waited = 0;
+  do {
+    waited = waitpid(child, &status, 0);
+  } while (waited < 0 && errno == EINTR);
+  if (waited < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+    return fail("iproute2 link operation failed inside the private namespace");
+  return true;
+}
+
+bool create_test_veth_pair() {
+  if (if_nametoindex("prmon0") != 0 || if_nametoindex("prmon1") != 0)
+    return fail("test veth interface name is already present");
+  return run_ip({"link", "add", "prmon0", "type", "veth", "peer", "name",
+                 "prmon1"});
+}
+
+bool delete_test_veth_pair() {
+  return run_ip({"link", "delete", "prmon0"});
+}
+
 bool has_interface(std::string_view name, unsigned int expected_index,
                    bool expected_present) {
   std::string error;
@@ -148,7 +187,7 @@ bool has_interface(std::string_view name, unsigned int expected_index,
     if (interface.name != name)
       continue;
     found = true;
-    if (interface.interface_index != expected_index)
+    if (expected_index != 0 && interface.interface_index != expected_index)
       return fail("interface appeared with an unexpected index");
   }
   if (found != expected_present) {
@@ -197,7 +236,8 @@ int main() {
   }
   LoopbackRestore restore(loopback_index);
   if (!has_interface("lo", loopback_index, true) ||
-      !has_interface("prmon0", 0, false))
+      !has_interface("prmon0", 0, false) ||
+      !has_interface("prmon1", 0, false))
     return 1;
 
   if (!restore.rename("prmon0") ||
@@ -206,7 +246,8 @@ int main() {
     return 1;
 
   if (!restore.rename("lo") || !has_interface("lo", loopback_index, true) ||
-      !has_interface("prmon0", 0, false))
+      !has_interface("prmon0", 0, false) ||
+      !has_interface("prmon1", 0, false))
     return 1;
 
   if (!restore.rename("prmon0") ||
@@ -215,9 +256,27 @@ int main() {
     return 1;
 
   if (!restore.rename("lo") || !has_interface("lo", loopback_index, true) ||
-      !has_interface("prmon0", 0, false))
+      !has_interface("prmon0", 0, false) ||
+      !has_interface("prmon1", 0, false))
     return 1;
 
-  std::cout << "private network interface rename snapshots passed\n";
+  if (!create_test_veth_pair() ||
+      !has_interface("prmon0", 0, true) ||
+      !has_interface("prmon1", 0, true))
+    return 1;
+  const auto first_veth_index = if_nametoindex("prmon0");
+  if (first_veth_index == 0 ||
+      !has_interface("prmon0", first_veth_index, true) ||
+      !delete_test_veth_pair() || !has_interface("prmon0", 0, false) ||
+      !has_interface("prmon1", 0, false) ||
+      !create_test_veth_pair() ||
+      !has_interface("prmon0", 0, true) ||
+      !has_interface("prmon1", 0, true) || !delete_test_veth_pair() ||
+      !has_interface("prmon0", 0, false) ||
+      !has_interface("prmon1", 0, false))
+    return 1;
+
+  std::cout << "private network interface rename and veth add/remove "
+               "snapshots passed\n";
   return 0;
 }

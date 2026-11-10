@@ -64,11 +64,15 @@ test('System information C ABI smoke test', system_info_c_api_test)
 
 if get_option('enable_namespace_tests')
   unshare_program = find_program('unshare')
+  ip_program = find_program('ip', dirs: ['/usr/sbin', '/sbin'])
   network_namespace_test = executable(
     'plainroot-system-info-network-namespace-test',
     'tests/network_namespace_test.cpp',
     include_directories: include_directories('include'),
     link_with: system_info_library,
+    cpp_args: [
+      '-DPLAINROOT_SYSTEM_INFO_TEST_IP_PATH="' + ip_program.full_path() + '"',
+    ],
   )
   test(
     'System information network snapshots in a private namespace',
