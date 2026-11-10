@@ -1,0 +1,6 @@
+option(
+  'enable_namespace_tests',
+  type: 'boolean',
+  value: false,
+  description: 'Run opt-in interface snapshot checks in a private network namespace',
+)
