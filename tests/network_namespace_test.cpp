@@ -269,14 +269,19 @@ int main() {
       !has_interface("prmon0", first_veth_index, true) ||
       !delete_test_veth_pair() || !has_interface("prmon0", 0, false) ||
       !has_interface("prmon1", 0, false) ||
-      !create_test_veth_pair() ||
-      !has_interface("prmon0", 0, true) ||
-      !has_interface("prmon1", 0, true) || !delete_test_veth_pair() ||
-      !has_interface("prmon0", 0, false) ||
+      !create_test_veth_pair())
+    return 1;
+
+  const auto recreated_veth_index = if_nametoindex("prmon0");
+  const auto recreated_peer_index = if_nametoindex("prmon1");
+  if (recreated_veth_index == 0 || recreated_peer_index == 0 ||
+      !has_interface("prmon0", recreated_veth_index, true) ||
+      !has_interface("prmon1", recreated_peer_index, true) ||
+      !delete_test_veth_pair() || !has_interface("prmon0", 0, false) ||
       !has_interface("prmon1", 0, false))
     return 1;
 
-  std::cout << "private network interface rename and veth add/remove "
+  std::cout << "private network interface rename and veth lifecycle "
                "snapshots passed\n";
   return 0;
 }

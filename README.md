@@ -49,8 +49,9 @@ partially writing interface records.
 
 An opt-in integration test uses `unshare --user --map-root-user --net` and
 iproute2 to rename the namespace's loopback interface and create, remove, and
-recreate a veth pair. It verifies the resulting interface snapshots without
-changing host network links. Enable it with
+recreate a veth pair. It verifies each snapshot, including the recreated
+interfaces' current kernel indices, without changing host network links.
+Enable it with
 `-Denable_namespace_tests=true`; the test requires user namespaces and the
 `ip` executable, commonly packaged as iproute2.
 
