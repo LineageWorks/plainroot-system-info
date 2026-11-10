@@ -39,9 +39,13 @@ The C API is versioned and uses an opaque sampler handle. The C++ header is a
 small RAII wrapper over that API. Consumers can use the Meson pkg-config
 dependency `plainroot-system-info`.
 
-The test suite uses procfs text fixtures to cover CPU and memory parsing,
-CPU warmup and counter-reset behavior, partial source availability, and
-snapshot validity.
+The C++ test suite uses procfs text fixtures to cover CPU, memory, and network
+counter parsing, including native interface-name bytes, maximum counter values,
+malformed records, and interface-count limits. It also covers CPU warmup and
+counter-reset behavior, partial source availability, and snapshot validity.
+The C ABI smoke test exercises host sampling and network count queries; when
+interfaces are present, it also verifies buffer-too-small behavior without
+partially writing interface records.
 
 ## License
 
