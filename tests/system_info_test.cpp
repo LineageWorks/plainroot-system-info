@@ -176,6 +176,41 @@ void test_network_procfs_parser() {
   CHECK(interfaces.size() == original.size());
 }
 
+void test_network_procfs_interface_set_changes() {
+  std::vector<NetworkInterfaceValues> interfaces;
+  const std::string headers = "Inter-| Receive | Transmit\n"
+                              " face |bytes packets errs drop fifo frame "
+                              "compressed multicast|bytes packets errs drop "
+                              "fifo colls carrier compressed\n";
+  std::istringstream initial(
+      headers + network_record("eth0", "100", "200") +
+      network_record("wlan0", "300", "400"));
+  CHECK(parse_network_counters(initial, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_OK);
+  CHECK(interfaces.size() == 2);
+  CHECK(interfaces[0].name == "eth0");
+  CHECK(interfaces[1].name == "wlan0");
+
+  std::istringstream removed(headers + network_record("eth0", "150", "250"));
+  CHECK(parse_network_counters(removed, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_OK);
+  CHECK(interfaces.size() == 1);
+  CHECK(interfaces[0].name == "eth0");
+  CHECK(interfaces[0].receive_bytes == 150);
+  CHECK(interfaces[0].transmit_bytes == 250);
+
+  std::istringstream reinserted(
+      headers + network_record("eth0", "175", "275") +
+      network_record("wlan0", "10", "20"));
+  CHECK(parse_network_counters(reinserted, &interfaces) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_OK);
+  CHECK(interfaces.size() == 2);
+  CHECK(interfaces[0].name == "eth0");
+  CHECK(interfaces[1].name == "wlan0");
+  CHECK(interfaces[1].receive_bytes == 10);
+  CHECK(interfaces[1].transmit_bytes == 20);
+}
+
 void test_cpp_network_snapshot_ownership() {
   auto snapshot = plainroot::system_info::sample_network();
   CHECK(snapshot.has_value());
@@ -286,6 +321,7 @@ int main() {
   test_cpu_procfs_parser();
   test_memory_procfs_parser();
   test_network_procfs_parser();
+  test_network_procfs_interface_set_changes();
   test_cpp_network_snapshot_ownership();
   test_first_cpu_sample_and_warmup_status();
   test_partial_sources_and_io_error();
