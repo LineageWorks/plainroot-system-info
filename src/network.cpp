@@ -3,11 +3,13 @@
 #include "procfs.hpp"
 
 #include <charconv>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <net/if.h>
+#include <memory>
 #include <new>
 #include <sstream>
 #include <string>
@@ -23,6 +25,15 @@ bool parse_unsigned(const std::string& text, uint64_t* value) {
   const auto [end, error] =
       std::from_chars(text.data(), text.data() + text.size(), *value);
   return error == std::errc{} && end == text.data() + text.size();
+}
+
+const NetworkInterfaceIdentity* find_identity(
+    const std::vector<NetworkInterfaceIdentity>& interfaces,
+    const std::string& name) {
+  for (const auto& interface : interfaces) {
+    if (interface.name == name) return &interface;
+  }
+  return nullptr;
 }
 
 } // namespace
@@ -84,28 +95,92 @@ plainroot_system_info_result_v1 parse_network_counters(
   return PLAINROOT_SYSTEM_INFO_RESULT_OK;
 }
 
+plainroot_system_info_result_v1 filter_stable_network_interfaces(
+    const std::vector<NetworkInterfaceValues>& counters,
+    const std::vector<NetworkInterfaceIdentity>& before,
+    const std::vector<NetworkInterfaceIdentity>& after,
+    std::vector<NetworkInterfaceValues>* interfaces) {
+  if (interfaces == nullptr)
+    return PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT;
+
+  std::vector<NetworkInterfaceValues> stable;
+  stable.reserve(counters.size());
+  for (const auto& counter : counters) {
+    const auto* initial = find_identity(before, counter.name);
+    const auto* current = find_identity(after, counter.name);
+    if (initial == nullptr || current == nullptr ||
+        initial->interface_index == 0 ||
+        initial->interface_index != current->interface_index)
+      continue;
+
+    auto record = counter;
+    record.interface_index = initial->interface_index;
+    stable.push_back(std::move(record));
+  }
+
+  *interfaces = std::move(stable);
+  return PLAINROOT_SYSTEM_INFO_RESULT_OK;
+}
+
+plainroot_system_info_result_v1 enumerate_network_interface_identities(
+    std::vector<NetworkInterfaceIdentity>* interfaces) {
+  if (interfaces == nullptr)
+    return PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT;
+
+  errno = 0;
+  std::unique_ptr<struct if_nameindex, decltype(&if_freenameindex)> names(
+      if_nameindex(), &if_freenameindex);
+  if (names == nullptr) {
+    return errno == ENOMEM || errno == ENOBUFS
+               ? PLAINROOT_SYSTEM_INFO_RESULT_OUT_OF_MEMORY
+               : PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR;
+  }
+
+  std::vector<NetworkInterfaceIdentity> current;
+  for (auto* entry = names.get(); entry->if_index != 0; ++entry) {
+    if (entry->if_name == nullptr)
+      return PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR;
+    const size_t name_length = std::strlen(entry->if_name);
+    if (name_length == 0 ||
+        name_length >=
+            PLAINROOT_SYSTEM_INFO_NETWORK_INTERFACE_NAME_MAX_V1)
+      return PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR;
+    if (current.size() >= PLAINROOT_SYSTEM_INFO_MAX_NETWORK_INTERFACES_V1)
+      return PLAINROOT_SYSTEM_INFO_RESULT_LIMIT_EXCEEDED;
+    current.push_back(
+        {static_cast<uint32_t>(entry->if_index), entry->if_name});
+  }
+
+  *interfaces = std::move(current);
+  return PLAINROOT_SYSTEM_INFO_RESULT_OK;
+}
+
 plainroot_system_info_result_v1 read_network_interfaces(
     std::vector<NetworkInterfaceValues>* interfaces) {
   if (interfaces == nullptr)
     return PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT;
 
+  std::vector<NetworkInterfaceIdentity> identities_before;
+  auto result = enumerate_network_interface_identities(&identities_before);
+  if (result != PLAINROOT_SYSTEM_INFO_RESULT_OK) return result;
+
   std::ifstream input("/proc/net/dev");
   if (!input) return PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR;
 
   std::vector<NetworkInterfaceValues> parsed;
-  const auto result = parse_network_counters(input, &parsed);
+  result = parse_network_counters(input, &parsed);
   if (result != PLAINROOT_SYSTEM_INFO_RESULT_OK) return result;
 
-  std::vector<NetworkInterfaceValues> current;
-  current.reserve(parsed.size());
-  for (auto& interface : parsed) {
-    interface.interface_index = if_nametoindex(interface.name.c_str());
-    // The device can disappear between procfs enumeration and index lookup.
-    if (interface.interface_index == 0) continue;
-    current.push_back(std::move(interface));
-  }
-  *interfaces = std::move(current);
-  return PLAINROOT_SYSTEM_INFO_RESULT_OK;
+  std::vector<NetworkInterfaceIdentity> identities_after;
+  result = enumerate_network_interface_identities(&identities_after);
+  if (result != PLAINROOT_SYSTEM_INFO_RESULT_OK) return result;
+
+  // /proc/net/dev and if_nameindex() are separate kernel snapshots. Omit any
+  // record whose name/index identity changed across the procfs read so stale
+  // counters cannot be paired with a same-name replacement that has a new
+  // kernel interface index.
+  return filter_stable_network_interfaces(parsed, identities_before,
+                                            identities_after, interfaces);
 }
 
 } // namespace plainroot::system_info::detail
@@ -153,9 +228,12 @@ plainroot_system_info_network_sample_v1(
       if (result == PLAINROOT_SYSTEM_INFO_RESULT_LIMIT_EXCEEDED)
         set_error(error_buffer, error_buffer_size,
                   "network interface limit exceeded");
+      else if (result == PLAINROOT_SYSTEM_INFO_RESULT_OUT_OF_MEMORY)
+        set_error(error_buffer, error_buffer_size,
+                  "out of memory while enumerating network interfaces");
       else
         set_error(error_buffer, error_buffer_size,
-                  "unable to read network interfaces from procfs");
+                  "unable to capture a network interface snapshot");
       return result;
     }
 

@@ -28,12 +28,24 @@ struct NetworkInterfaceValues {
   uint64_t transmit_bytes = 0;
 };
 
+struct NetworkInterfaceIdentity {
+  uint32_t interface_index = 0;
+  std::string name;
+};
+
 bool parse_cpu_counters(std::istream& input, CpuCounters* counters);
 bool parse_memory(std::istream& input, MemoryValues* values);
 plainroot_system_info_result_v1 parse_network_counters(
     std::istream& input, std::vector<NetworkInterfaceValues>* interfaces);
+plainroot_system_info_result_v1 filter_stable_network_interfaces(
+    const std::vector<NetworkInterfaceValues>& counters,
+    const std::vector<NetworkInterfaceIdentity>& before,
+    const std::vector<NetworkInterfaceIdentity>& after,
+    std::vector<NetworkInterfaceValues>* interfaces);
 bool read_cpu_counters(CpuCounters* counters);
 bool read_memory(MemoryValues* values);
+plainroot_system_info_result_v1 enumerate_network_interface_identities(
+    std::vector<NetworkInterfaceIdentity>* interfaces);
 plainroot_system_info_result_v1 read_network_interfaces(
     std::vector<NetworkInterfaceValues>* interfaces);
 

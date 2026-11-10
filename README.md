@@ -26,10 +26,17 @@ bounded list of interface names, kernel interface indices, and cumulative RX/TX
 byte counters. The maximum is 256 interfaces. Names use the kernel's native
 bytes and fit the Linux interface-name limit; they are not guaranteed to be
 UTF-8. Interface identity should be tracked by both index and name because an
-index can be reused after removal. The API reports a complete sample or an
-error; it does not return a partially filled list. The consumer derives rates
-from successive counters and timestamps, and should suppress the first sample
-and any sample after an interface change or counter reset.
+index can be reused after removal. Since procfs counters and interface
+identities are read separately, each sample brackets the procfs read with two
+interface identity snapshots. Records whose name/index pair changed during
+that interval are omitted; the next sample can report the settled interface.
+A removal and recreation that reuses the same name and index entirely between
+observations cannot be distinguished from a continuously present interface,
+so consumers should also detect counter decreases. The API reports a complete
+stable sample or an error; it does not return a partially filled list. The
+consumer derives rates from successive counters and timestamps, and should
+suppress the first sample and any sample after an interface change or counter
+reset.
 
 The C API accepts a caller-owned array. A null array with zero capacity queries
 the required count and returns `BUFFER_TOO_SMALL` when interfaces exist. The
@@ -41,7 +48,8 @@ dependency `plainroot-system-info`.
 
 The C++ test suite uses procfs text fixtures to cover CPU, memory, and network
 counter parsing, including native interface-name bytes, maximum counter values,
-malformed records, and interface-count limits. It also covers CPU warmup and
+malformed records, interface-count limits, and filtering records across a
+same-name interface replacement. It also covers CPU warmup and
 counter-reset behavior, partial source availability, and snapshot validity.
 The C ABI smoke test exercises host sampling and network count queries; when
 interfaces are present, it also verifies buffer-too-small behavior without

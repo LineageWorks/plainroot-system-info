@@ -99,7 +99,13 @@ plainroot_system_info_sampler_sample_v1(
 
 /* Reads one bounded snapshot from /proc/net/dev. Interfaces are identified by
  * the pair of interface index and name; index/name can be reused after
- * removal. Caller owns the output array. If capacity is insufficient, the
+ * removal. The library checks interface identities before and after the
+ * procfs read and omits records that changed during sampling, so counters
+ * from a removed interface are not paired with a same-name replacement that
+ * has a different kernel index. A removal and recreation that reuses the same
+ * name and index entirely between observations is indistinguishable from a
+ * continuously present interface; consumers should also detect counter
+ * decreases. Caller owns the output array. If capacity is insufficient, the
  * snapshot reports the required interface_count, no array entries are
  * written, and BUFFER_TOO_SMALL is returned. A zero capacity with a null
  * array is valid for count queries. The snapshot struct_size must be

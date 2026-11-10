@@ -29,12 +29,14 @@ void check(bool condition, const char* expression, int line) {
 using plainroot::system_info::detail::CpuCounters;
 using plainroot::system_info::detail::MemoryValues;
 using plainroot::system_info::detail::NetworkInterfaceValues;
+using plainroot::system_info::detail::NetworkInterfaceIdentity;
 using plainroot::system_info::detail::SampleSources;
 using plainroot::system_info::detail::SamplerState;
 using plainroot::system_info::detail::compose_snapshot;
 using plainroot::system_info::detail::parse_cpu_counters;
 using plainroot::system_info::detail::parse_memory;
 using plainroot::system_info::detail::parse_network_counters;
+using plainroot::system_info::detail::filter_stable_network_interfaces;
 
 plainroot_system_info_snapshot_v1 empty_snapshot() {
   plainroot_system_info_snapshot_v1 snapshot{};
@@ -211,6 +213,31 @@ void test_network_procfs_interface_set_changes() {
   CHECK(interfaces[1].transmit_bytes == 20);
 }
 
+void test_network_snapshot_filters_identity_changes() {
+  const std::vector<NetworkInterfaceValues> counters{
+      {0, "lo", 10, 20},
+      {0, "wlan0", 1000, 2000},
+      {0, "eth0", 3000, 4000},
+      {0, "new0", 5000, 6000},
+  };
+  const std::vector<NetworkInterfaceIdentity> before{
+      {1, "lo"}, {7, "wlan0"}, {8, "eth0"}};
+  const std::vector<NetworkInterfaceIdentity> after{
+      {1, "lo"}, {12, "wlan0"}, {9, "new0"}};
+
+  std::vector<NetworkInterfaceValues> stable;
+  CHECK(filter_stable_network_interfaces(counters, before, after, &stable) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_OK);
+  CHECK(stable.size() == 1);
+  CHECK(stable[0].name == "lo");
+  CHECK(stable[0].interface_index == 1);
+  CHECK(stable[0].receive_bytes == 10);
+  CHECK(stable[0].transmit_bytes == 20);
+
+  CHECK(filter_stable_network_interfaces(counters, before, after, nullptr) ==
+        PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT);
+}
+
 void test_cpp_network_snapshot_ownership() {
   auto snapshot = plainroot::system_info::sample_network();
   CHECK(snapshot.has_value());
@@ -322,6 +349,7 @@ int main() {
   test_memory_procfs_parser();
   test_network_procfs_parser();
   test_network_procfs_interface_set_changes();
+  test_network_snapshot_filters_identity_changes();
   test_cpp_network_snapshot_ownership();
   test_first_cpu_sample_and_warmup_status();
   test_partial_sources_and_io_error();
