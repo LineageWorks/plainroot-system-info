@@ -1,10 +1,13 @@
 #include "procfs.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace plainroot::system_info::detail {
 namespace {
@@ -22,16 +25,8 @@ bool add_checked(uint64_t value, uint64_t* total) {
   return true;
 }
 
-} // namespace
-
-bool parse_cpu_counters(std::istream& input, CpuCounters* counters) {
+bool parse_cpu_fields(std::istringstream& fields, CpuCounters* counters) {
   if (counters == nullptr) return false;
-  std::string line;
-  if (!std::getline(input, line)) return false;
-  std::istringstream fields(line);
-  std::string label;
-  if (!(fields >> label) || label != "cpu") return false;
-
   uint64_t value = 0;
   uint64_t total = 0;
   uint64_t idle = 0;
@@ -48,6 +43,52 @@ bool parse_cpu_counters(std::istream& input, CpuCounters* counters) {
   if (index < 4 || fields.bad()) return false;
   counters->total = total;
   counters->idle = idle;
+  return true;
+}
+
+} // namespace
+
+bool parse_cpu_counters(std::istream& input, CpuCounters* counters) {
+  if (counters == nullptr) return false;
+  std::string line;
+  if (!std::getline(input, line)) return false;
+  std::istringstream fields(line);
+  std::string label;
+  if (!(fields >> label) || label != "cpu") return false;
+  return parse_cpu_fields(fields, counters);
+}
+
+bool parse_cpu_core_counters(std::istream& input,
+                             std::vector<CpuCoreCounters>* counters) {
+  if (counters == nullptr) return false;
+  std::vector<CpuCoreCounters> parsed;
+  std::string line;
+  while (std::getline(input, line)) {
+    std::istringstream fields(line);
+    std::string label;
+    if (!(fields >> label) || label.size() <= 3 ||
+        label.compare(0, 3, "cpu") != 0)
+      continue;
+    const std::string_view index_text(label.data() + 3, label.size() - 3);
+    if (index_text.find_first_not_of("0123456789") != std::string_view::npos)
+      continue;
+    uint32_t core_index = 0;
+    const auto [end, error] = std::from_chars(
+        index_text.data(), index_text.data() + index_text.size(), core_index);
+    if (error != std::errc{} || end != index_text.data() + index_text.size())
+      return false;
+    CpuCounters values{};
+    if (!parse_cpu_fields(fields, &values)) return false;
+    parsed.push_back({core_index, values});
+  }
+  if (input.bad() || parsed.empty()) return false;
+  std::sort(parsed.begin(), parsed.end(), [](const auto& left,
+                                             const auto& right) {
+    return left.core_index < right.core_index;
+  });
+  for (size_t index = 1; index < parsed.size(); ++index)
+    if (parsed[index - 1].core_index == parsed[index].core_index) return false;
+  *counters = std::move(parsed);
   return true;
 }
 
@@ -93,6 +134,11 @@ bool parse_memory(std::istream& input, MemoryValues* values) {
 bool read_cpu_counters(CpuCounters* counters) {
   std::ifstream input("/proc/stat");
   return input && parse_cpu_counters(input, counters);
+}
+
+bool read_cpu_core_counters(std::vector<CpuCoreCounters>* counters) {
+  std::ifstream input("/proc/stat");
+  return input && parse_cpu_core_counters(input, counters);
 }
 
 bool read_memory(MemoryValues* values) {

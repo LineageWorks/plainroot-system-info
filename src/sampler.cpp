@@ -75,3 +75,52 @@ plainroot_system_info_sampler_sample_v1(
     return PLAINROOT_SYSTEM_INFO_RESULT_INTERNAL_ERROR;
   }
 }
+
+extern "C" plainroot_system_info_result_v1
+plainroot_system_info_cpu_cores_sample_v1(
+    plainroot_system_info_cpu_cores_snapshot_v1* snapshot,
+    plainroot_system_info_cpu_core_counter_v1* cores, size_t core_capacity,
+    char* error_buffer, size_t error_buffer_size) {
+  if (error_buffer != nullptr && error_buffer_size > 0) error_buffer[0] = '\0';
+  if (snapshot == nullptr || snapshot->struct_size < sizeof(*snapshot) ||
+      (core_capacity > 0 && cores == nullptr)) {
+    set_error(error_buffer, error_buffer_size, "invalid CPU core snapshot");
+    return PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT;
+  }
+
+  try {
+    std::vector<plainroot::system_info::detail::CpuCoreCounters> counters;
+    if (!plainroot::system_info::detail::read_cpu_core_counters(&counters)) {
+      set_error(error_buffer, error_buffer_size,
+                "unable to read per-core CPU counters from procfs");
+      return PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR;
+    }
+    if (counters.size() > PLAINROOT_SYSTEM_INFO_MAX_CPU_CORES_V1) {
+      set_error(error_buffer, error_buffer_size,
+                "CPU core count exceeds the supported limit");
+      return PLAINROOT_SYSTEM_INFO_RESULT_LIMIT_EXCEEDED;
+    }
+    snapshot->timestamp_monotonic_ns = monotonic_now_ns();
+    snapshot->core_count = counters.size();
+    snapshot->reserved = 0;
+    if (core_capacity < counters.size()) {
+      set_error(error_buffer, error_buffer_size,
+                "CPU core output buffer is too small");
+      return PLAINROOT_SYSTEM_INFO_RESULT_BUFFER_TOO_SMALL;
+    }
+    for (size_t index = 0; index < counters.size(); ++index) {
+      cores[index] = {counters[index].core_index, 0,
+                      counters[index].counters.total,
+                      counters[index].counters.idle};
+    }
+    return PLAINROOT_SYSTEM_INFO_RESULT_OK;
+  } catch (const std::bad_alloc&) {
+    set_error(error_buffer, error_buffer_size,
+              "out of memory while sampling CPU cores");
+    return PLAINROOT_SYSTEM_INFO_RESULT_OUT_OF_MEMORY;
+  } catch (...) {
+    set_error(error_buffer, error_buffer_size,
+              "unexpected CPU core sampling error");
+    return PLAINROOT_SYSTEM_INFO_RESULT_INTERNAL_ERROR;
+  }
+}

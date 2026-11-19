@@ -54,6 +54,24 @@ typedef struct plainroot_system_info_snapshot_v1 {
   uint64_t memory_used_bytes;
 } plainroot_system_info_snapshot_v1;
 
+#define PLAINROOT_SYSTEM_INFO_MAX_CPU_CORES_V1 1024u
+
+/* One logical CPU's cumulative procfs counters. Core indices are Linux CPU
+ * numbers; the records are returned in increasing index order. */
+typedef struct plainroot_system_info_cpu_core_counter_v1 {
+  uint32_t core_index;
+  uint32_t reserved;
+  uint64_t total_ticks;
+  uint64_t idle_ticks;
+} plainroot_system_info_cpu_core_counter_v1;
+
+typedef struct plainroot_system_info_cpu_cores_snapshot_v1 {
+  uint32_t struct_size;
+  uint32_t reserved;
+  uint64_t timestamp_monotonic_ns;
+  size_t core_count;
+} plainroot_system_info_cpu_cores_snapshot_v1;
+
 #define PLAINROOT_SYSTEM_INFO_NETWORK_INTERFACE_NAME_MAX_V1 16u
 #define PLAINROOT_SYSTEM_INFO_MAX_NETWORK_INTERFACES_V1 256u
 
@@ -96,6 +114,17 @@ plainroot_system_info_sampler_sample_v1(
     plainroot_system_info_sampler *sampler,
     plainroot_system_info_snapshot_v1 *snapshot, char *error_buffer,
     size_t error_buffer_size);
+
+/* Reads cumulative counters for each logical CPU from /proc/stat. The output
+ * array is caller-owned. If capacity is insufficient, core_count reports the
+ * required size, no entries are written, and BUFFER_TOO_SMALL is returned. A
+ * zero capacity with a null array is valid for count queries. The snapshot
+ * struct_size must be initialized by the caller. */
+PLAINROOT_SYSTEM_INFO_API plainroot_system_info_result_v1
+plainroot_system_info_cpu_cores_sample_v1(
+    plainroot_system_info_cpu_cores_snapshot_v1 *snapshot,
+    plainroot_system_info_cpu_core_counter_v1 *cores, size_t core_capacity,
+    char *error_buffer, size_t error_buffer_size);
 
 /* Reads one bounded snapshot from /proc/net/dev. Interfaces are identified by
  * the pair of interface index and name; index/name can be reused after

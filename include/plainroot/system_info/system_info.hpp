@@ -24,6 +24,41 @@ struct NetworkSnapshot {
   std::vector<NetworkInterface> interfaces;
 };
 
+struct CpuCoreCounter {
+  uint32_t core_index = 0;
+  uint64_t total_ticks = 0;
+  uint64_t idle_ticks = 0;
+};
+
+struct CpuCoresSnapshot {
+  uint64_t timestamp_monotonic_ns = 0;
+  std::vector<CpuCoreCounter> cores;
+};
+
+inline std::optional<CpuCoresSnapshot> sample_cpu_cores(
+    std::string* error = nullptr) {
+  std::array<plainroot_system_info_cpu_core_counter_v1,
+             PLAINROOT_SYSTEM_INFO_MAX_CPU_CORES_V1>
+      records{};
+  plainroot_system_info_cpu_cores_snapshot_v1 snapshot{};
+  snapshot.struct_size = sizeof(snapshot);
+  char message[512]{};
+  const auto result = plainroot_system_info_cpu_cores_sample_v1(
+      &snapshot, records.data(), records.size(), message, sizeof(message));
+  if (error != nullptr) *error = message;
+  if (result != PLAINROOT_SYSTEM_INFO_RESULT_OK) return std::nullopt;
+
+  CpuCoresSnapshot output{};
+  output.timestamp_monotonic_ns = snapshot.timestamp_monotonic_ns;
+  output.cores.reserve(snapshot.core_count);
+  for (size_t index = 0; index < snapshot.core_count; ++index) {
+    const auto& record = records[index];
+    output.cores.push_back(
+        {record.core_index, record.total_ticks, record.idle_ticks});
+  }
+  return output;
+}
+
 inline std::optional<NetworkSnapshot> sample_network(
     std::string* error = nullptr) {
   std::array<plainroot_system_info_network_interface_v1,

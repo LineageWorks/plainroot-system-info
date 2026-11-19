@@ -15,6 +15,12 @@ Memory data is available immediately when `/proc/meminfo` provides both
 `MemTotal` and `MemAvailable`; availability follows the Linux `MemAvailable`
 estimate.
 
+Per-core CPU counter snapshots are available through the additive
+`plainroot_system_info_cpu_cores_sample_v1` API and the C++ `sample_cpu_cores()`
+wrapper. They return cumulative total and idle ticks keyed by Linux CPU index;
+consumers derive per-core utilization from successive snapshots, just as they
+derive network rates from interface counters.
+
 `RESULT_OK` means at least one source was read, not that every output metric is
 valid. Always check `valid_fields`; it can be zero on a readable CPU warmup
 sample if memory is unavailable. `IO_ERROR` means neither procfs source could
