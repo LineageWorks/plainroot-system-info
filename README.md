@@ -19,6 +19,10 @@ physical-memory values. The additive v2 snapshot API also reports swap totals
 when `/proc/meminfo` provides both `SwapTotal` and `SwapFree`; check
 `PLAINROOT_SYSTEM_INFO_SWAP_VALID` before reading those fields. A valid zero
 swap total means the host has swap disabled.
+The additive v3 API exposes raw `MemFree`, `Cached`, and `Shmem` values when
+available. Linux reports shared memory as part of `Cached`; consumers building
+disjoint categories should subtract `Shmem` from `Cached` before displaying
+both as separate slices.
 
 Per-core CPU counter snapshots are available through the additive
 `plainroot_system_info_cpu_cores_sample_v1` API and the C++ `sample_cpu_cores()`

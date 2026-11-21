@@ -38,6 +38,7 @@ enum {
   PLAINROOT_SYSTEM_INFO_CPU_VALID = 1u << 0,
   PLAINROOT_SYSTEM_INFO_MEMORY_VALID = 1u << 1,
   PLAINROOT_SYSTEM_INFO_SWAP_VALID = 1u << 2,
+  PLAINROOT_SYSTEM_INFO_MEMORY_BREAKDOWN_VALID = 1u << 3,
 };
 
 /* CPU usage is available after two readable CPU-counter samples. Total ticks
@@ -71,6 +72,25 @@ typedef struct plainroot_system_info_snapshot_v2 {
   uint64_t swap_available_bytes;
   uint64_t swap_used_bytes;
 } plainroot_system_info_snapshot_v2;
+
+/* Extended snapshot with optional raw memory-composition fields. Cached is
+ * the kernel's Cached value, which includes Shmem; consumers that display
+ * these as exclusive slices should subtract shared bytes from cached bytes. */
+typedef struct plainroot_system_info_snapshot_v3 {
+  uint32_t struct_size;
+  uint32_t valid_fields;
+  uint64_t timestamp_monotonic_ns;
+  double cpu_usage_percent;
+  uint64_t memory_total_bytes;
+  uint64_t memory_available_bytes;
+  uint64_t memory_used_bytes;
+  uint64_t swap_total_bytes;
+  uint64_t swap_available_bytes;
+  uint64_t swap_used_bytes;
+  uint64_t memory_free_bytes;
+  uint64_t memory_cached_bytes;
+  uint64_t memory_shared_bytes;
+} plainroot_system_info_snapshot_v3;
 
 #define PLAINROOT_SYSTEM_INFO_MAX_CPU_CORES_V1 1024u
 
@@ -139,6 +159,15 @@ PLAINROOT_SYSTEM_INFO_API plainroot_system_info_result_v1
 plainroot_system_info_sampler_sample_v2(
     plainroot_system_info_sampler *sampler,
     plainroot_system_info_snapshot_v2 *snapshot, char *error_buffer,
+    size_t error_buffer_size);
+
+/* Samples v2 metrics and optional MemFree, Cached, and Shmem values from
+ * /proc/meminfo. Initialize `struct_size` to sizeof(v3), and check
+ * MEMORY_BREAKDOWN_VALID before reading the composition fields. */
+PLAINROOT_SYSTEM_INFO_API plainroot_system_info_result_v1
+plainroot_system_info_sampler_sample_v3(
+    plainroot_system_info_sampler *sampler,
+    plainroot_system_info_snapshot_v3 *snapshot, char *error_buffer,
     size_t error_buffer_size);
 
 /* Reads cumulative counters for each logical CPU from /proc/stat. The output

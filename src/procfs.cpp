@@ -99,16 +99,23 @@ bool parse_memory(std::istream& input, MemoryValues* values) {
   bool have_available = false;
   bool have_swap_total = false;
   bool have_swap_available = false;
+  bool have_free = false;
+  bool have_cached = false;
+  bool have_shared = false;
   uint64_t total = 0;
   uint64_t available = 0;
   uint64_t swap_total = 0;
   uint64_t swap_available = 0;
+  uint64_t free = 0;
+  uint64_t cached = 0;
+  uint64_t shared = 0;
   while (std::getline(input, line)) {
     std::istringstream fields(line);
     std::string name;
     if (!(fields >> name)) continue;
     if (name != "MemTotal:" && name != "MemAvailable:" &&
-        name != "SwapTotal:" && name != "SwapFree:")
+        name != "SwapTotal:" && name != "SwapFree:" &&
+        name != "MemFree:" && name != "Cached:" && name != "Shmem:")
       continue;
     std::string value_text;
     uint64_t kibibytes = 0;
@@ -130,10 +137,22 @@ bool parse_memory(std::istream& input, MemoryValues* values) {
       if (have_swap_total) return false;
       swap_total = bytes;
       have_swap_total = true;
-    } else {
+    } else if (name == "SwapFree:") {
       if (have_swap_available) return false;
       swap_available = bytes;
       have_swap_available = true;
+    } else if (name == "MemFree:") {
+      if (have_free) return false;
+      free = bytes;
+      have_free = true;
+    } else if (name == "Cached:") {
+      if (have_cached) return false;
+      cached = bytes;
+      have_cached = true;
+    } else {
+      if (have_shared) return false;
+      shared = bytes;
+      have_shared = true;
     }
   }
   if (input.bad() || !input.eof() || !have_total || !have_available ||
@@ -147,6 +166,11 @@ bool parse_memory(std::istream& input, MemoryValues* values) {
   values->swap_available = swap_available;
   values->swap_used = swap_total - swap_available;
   values->swap_valid = have_swap_total;
+  values->free = free;
+  values->cached = cached;
+  values->shared = shared;
+  values->breakdown_valid = have_free && have_cached && have_shared &&
+                            free <= total && cached <= total && shared <= total;
   return true;
 }
 

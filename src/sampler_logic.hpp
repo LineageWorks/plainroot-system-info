@@ -25,6 +25,9 @@ plainroot_system_info_result_v1 compose_snapshot(
 plainroot_system_info_result_v1 compose_snapshot_v2(
     SamplerState* state, const SampleSources& sources, uint64_t timestamp_ns,
     plainroot_system_info_snapshot_v2* snapshot);
+plainroot_system_info_result_v1 compose_snapshot_v3(
+    SamplerState* state, const SampleSources& sources, uint64_t timestamp_ns,
+    plainroot_system_info_snapshot_v3* snapshot);
 
 } // namespace plainroot::system_info::detail
 

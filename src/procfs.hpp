@@ -28,6 +28,10 @@ struct MemoryValues {
   uint64_t swap_available = 0;
   uint64_t swap_used = 0;
   bool swap_valid = false;
+  uint64_t free = 0;
+  uint64_t cached = 0;
+  uint64_t shared = 0;
+  bool breakdown_valid = false;
 };
 
 struct NetworkInterfaceValues {
