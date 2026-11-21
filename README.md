@@ -1,9 +1,10 @@
 # plainroot-system-info
 
 `plainroot-system-info` is a read-only, in-process Linux system metrics library.
-It reports CPU utilization and memory totals from procfs, and network interface
-byte counters from `/proc/net/dev`. It does not run a daemon, change host policy,
-or own network, audio, storage, or power controls.
+It reports CPU utilization and physical-memory totals from procfs, optional
+swap totals, and network interface byte counters from `/proc/net/dev`. It does
+not run a daemon, change host policy, or own network, audio, storage, or power
+controls.
 
 CPU utilization is computed from the difference between two aggregate
 `/proc/stat` samples. Total ticks sum user, nice, system, idle, iowait, irq,
@@ -13,7 +14,11 @@ again because Linux includes them in user and nice. A sampler's first readable
 CPU sample establishes a baseline but has no valid CPU percentage.
 Memory data is available immediately when `/proc/meminfo` provides both
 `MemTotal` and `MemAvailable`; availability follows the Linux `MemAvailable`
-estimate.
+estimate. The original `plainroot_system_info_snapshot_v1` API reports
+physical-memory values. The additive v2 snapshot API also reports swap totals
+when `/proc/meminfo` provides both `SwapTotal` and `SwapFree`; check
+`PLAINROOT_SYSTEM_INFO_SWAP_VALID` before reading those fields. A valid zero
+swap total means the host has swap disabled.
 
 Per-core CPU counter snapshots are available through the additive
 `plainroot_system_info_cpu_cores_sample_v1` API and the C++ `sample_cpu_cores()`

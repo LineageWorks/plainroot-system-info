@@ -77,6 +77,38 @@ plainroot_system_info_sampler_sample_v1(
 }
 
 extern "C" plainroot_system_info_result_v1
+plainroot_system_info_sampler_sample_v2(
+    plainroot_system_info_sampler* sampler,
+    plainroot_system_info_snapshot_v2* snapshot, char* error_buffer,
+    size_t error_buffer_size) {
+  if (error_buffer != nullptr && error_buffer_size > 0) error_buffer[0] = '\0';
+  if (sampler == nullptr || snapshot == nullptr ||
+      snapshot->struct_size < sizeof(*snapshot)) {
+    set_error(error_buffer, error_buffer_size, "invalid sampler or snapshot");
+    return PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT;
+  }
+
+  try {
+    using namespace plainroot::system_info::detail;
+    SampleSources sources{};
+    sources.cpu_available = read_cpu_counters(&sources.cpu);
+    sources.memory_available = read_memory(&sources.memory);
+    const auto result = compose_snapshot_v2(
+        &sampler->state, sources, monotonic_now_ns(), snapshot);
+    if (result == PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR)
+      set_error(error_buffer, error_buffer_size,
+                "unable to read CPU or memory data from procfs");
+    return result;
+  } catch (const std::bad_alloc&) {
+    set_error(error_buffer, error_buffer_size, "out of memory while sampling");
+    return PLAINROOT_SYSTEM_INFO_RESULT_OUT_OF_MEMORY;
+  } catch (...) {
+    set_error(error_buffer, error_buffer_size, "unexpected sampling error");
+    return PLAINROOT_SYSTEM_INFO_RESULT_INTERNAL_ERROR;
+  }
+}
+
+extern "C" plainroot_system_info_result_v1
 plainroot_system_info_cpu_cores_sample_v1(
     plainroot_system_info_cpu_cores_snapshot_v1* snapshot,
     plainroot_system_info_cpu_core_counter_v1* cores, size_t core_capacity,

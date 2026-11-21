@@ -11,6 +11,7 @@
 namespace plainroot::system_info {
 
 using Snapshot = plainroot_system_info_snapshot_v1;
+using SnapshotV2 = plainroot_system_info_snapshot_v2;
 
 struct NetworkInterface {
   uint32_t interface_index = 0;
@@ -110,6 +111,17 @@ public:
     snapshot.struct_size = sizeof(snapshot);
     char message[512]{};
     const auto result = plainroot_system_info_sampler_sample_v1(
+        sampler_, &snapshot, message, sizeof(message));
+    if (error != nullptr) *error = message;
+    if (result != PLAINROOT_SYSTEM_INFO_RESULT_OK) return std::nullopt;
+    return snapshot;
+  }
+
+  std::optional<SnapshotV2> sample_v2(std::string* error = nullptr) {
+    SnapshotV2 snapshot{};
+    snapshot.struct_size = sizeof(snapshot);
+    char message[512]{};
+    const auto result = plainroot_system_info_sampler_sample_v2(
         sampler_, &snapshot, message, sizeof(message));
     if (error != nullptr) *error = message;
     if (result != PLAINROOT_SYSTEM_INFO_RESULT_OK) return std::nullopt;

@@ -47,4 +47,33 @@ plainroot_system_info_result_v1 compose_snapshot(
   return PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR;
 }
 
+plainroot_system_info_result_v1 compose_snapshot_v2(
+    SamplerState* state, const SampleSources& sources, uint64_t timestamp_ns,
+    plainroot_system_info_snapshot_v2* snapshot) {
+  if (state == nullptr || snapshot == nullptr ||
+      snapshot->struct_size < sizeof(*snapshot))
+    return PLAINROOT_SYSTEM_INFO_RESULT_INVALID_ARGUMENT;
+
+  auto base = plainroot_system_info_snapshot_v1{};
+  base.struct_size = sizeof(base);
+  const auto result = compose_snapshot(state, sources, timestamp_ns, &base);
+  snapshot->valid_fields = base.valid_fields;
+  snapshot->timestamp_monotonic_ns = base.timestamp_monotonic_ns;
+  snapshot->cpu_usage_percent = base.cpu_usage_percent;
+  snapshot->memory_total_bytes = base.memory_total_bytes;
+  snapshot->memory_available_bytes = base.memory_available_bytes;
+  snapshot->memory_used_bytes = base.memory_used_bytes;
+  snapshot->swap_total_bytes = 0;
+  snapshot->swap_available_bytes = 0;
+  snapshot->swap_used_bytes = 0;
+
+  if (sources.memory_available && sources.memory.swap_valid) {
+    snapshot->swap_total_bytes = sources.memory.swap_total;
+    snapshot->swap_available_bytes = sources.memory.swap_available;
+    snapshot->swap_used_bytes = sources.memory.swap_used;
+    snapshot->valid_fields |= PLAINROOT_SYSTEM_INFO_SWAP_VALID;
+  }
+  return result;
+}
+
 } // namespace plainroot::system_info::detail

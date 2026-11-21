@@ -24,6 +24,10 @@ struct MemoryValues {
   uint64_t total = 0;
   uint64_t available = 0;
   uint64_t used = 0;
+  uint64_t swap_total = 0;
+  uint64_t swap_available = 0;
+  uint64_t swap_used = 0;
+  bool swap_valid = false;
 };
 
 struct NetworkInterfaceValues {
