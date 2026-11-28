@@ -51,6 +51,7 @@ system_info_tests = executable(
   ['tests/system_info_test.cpp', 'src/network.cpp', 'src/procfs.cpp',
    'src/sampler_logic.cpp'],
   include_directories: include_directories('include', 'src'),
+  build_by_default: get_option('build_tests'),
 )
 test('System information sampling and procfs parsing', system_info_tests)
 
@@ -59,6 +60,7 @@ system_info_c_api_test = executable(
   'tests/c_api_test.c',
   include_directories: include_directories('include'),
   link_with: system_info_library,
+  build_by_default: get_option('build_tests'),
 )
 test('System information C ABI smoke test', system_info_c_api_test)
 
@@ -73,6 +75,7 @@ if get_option('enable_namespace_tests')
     cpp_args: [
       '-DPLAINROOT_SYSTEM_INFO_TEST_IP_PATH="' + ip_program.full_path() + '"',
     ],
+    build_by_default: get_option('build_tests'),
   )
   test(
     'System information network snapshots in a private namespace',
