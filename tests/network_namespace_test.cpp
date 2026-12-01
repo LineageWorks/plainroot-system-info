@@ -5,6 +5,7 @@
 #include <linux/nsfs.h>
 #include <linux/rtnetlink.h>
 #include <net/if.h>
+#include <sched.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -22,6 +23,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -219,9 +221,23 @@ private:
   bool renamed_ = false;
 };
 
+bool worker_network_namespace(unsigned int loopback_index) {
+  bool worker_ok = false;
+  std::thread worker([&] {
+    // Only this thread enters the new network namespace. Its interface
+    // identities and byte counters must both come from that namespace.
+    if (unshare(CLONE_NEWNET) != 0) return;
+    const auto index = if_nametoindex("lo");
+    if (!index || !rename_interface(index, "prworker")) return;
+    worker_ok = has_interface("prworker", index, true) && has_interface("lo", 0, false);
+  });
+  worker.join();
+  return worker_ok && has_interface("lo", loopback_index, true);
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
   if (std::getenv("PLAINROOT_SYSTEM_INFO_PRIVATE_NETNS_TEST") == nullptr) {
     fail("missing private namespace test marker");
     return 1;
@@ -234,6 +250,8 @@ int main() {
     fail("loopback interface is unavailable");
     return 1;
   }
+  if (argc == 2 && std::string_view(argv[1]) == "--worker-namespace")
+    return worker_network_namespace(loopback_index) ? 0 : 1;
   LoopbackRestore restore(loopback_index);
   if (!has_interface("lo", loopback_index, true) ||
       !has_interface("prmon0", 0, false) ||

@@ -70,6 +70,7 @@ if get_option('enable_namespace_tests')
   network_namespace_test = executable(
     'plainroot-system-info-network-namespace-test',
     'tests/network_namespace_test.cpp',
+    dependencies: dependency('threads'),
     include_directories: include_directories('include'),
     link_with: system_info_library,
     cpp_args: [
@@ -77,17 +78,15 @@ if get_option('enable_namespace_tests')
     ],
     build_by_default: get_option('build_tests'),
   )
+  private_namespace_args = ['--user', '--map-root-user', '--net', '--', network_namespace_test]
+  private_namespace_env = ['PLAINROOT_SYSTEM_INFO_PRIVATE_NETNS_TEST=1']
+  test('System information network snapshots in a worker namespace', unshare_program,
+    args: private_namespace_args + ['--worker-namespace'], env: private_namespace_env, timeout: 15)
   test(
     'System information network snapshots in a private namespace',
     unshare_program,
-    args: [
-      '--user',
-      '--map-root-user',
-      '--net',
-      '--',
-      network_namespace_test,
-    ],
-    env: ['PLAINROOT_SYSTEM_INFO_PRIVATE_NETNS_TEST=1'],
+    args: private_namespace_args,
+    env: private_namespace_env,
     timeout: 15,
   )
 endif

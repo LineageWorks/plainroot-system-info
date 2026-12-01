@@ -164,7 +164,7 @@ plainroot_system_info_result_v1 read_network_interfaces(
   auto result = enumerate_network_interface_identities(&identities_before);
   if (result != PLAINROOT_SYSTEM_INFO_RESULT_OK) return result;
 
-  std::ifstream input("/proc/net/dev");
+  std::ifstream input("/proc/thread-self/net/dev");
   if (!input) return PLAINROOT_SYSTEM_INFO_RESULT_IO_ERROR;
 
   std::vector<NetworkInterfaceValues> parsed;
@@ -175,7 +175,7 @@ plainroot_system_info_result_v1 read_network_interfaces(
   result = enumerate_network_interface_identities(&identities_after);
   if (result != PLAINROOT_SYSTEM_INFO_RESULT_OK) return result;
 
-  // /proc/net/dev and if_nameindex() are separate kernel snapshots. Omit any
+  // The procfs counters and if_nameindex() are separate kernel snapshots. Omit any
   // record whose name/index identity changed across the procfs read so stale
   // counters cannot be paired with a same-name replacement that has a new
   // kernel interface index.
