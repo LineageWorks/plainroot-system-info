@@ -78,6 +78,20 @@ Enable it with
 `-Denable_namespace_tests=true`; the test requires user namespaces and the
 `ip` executable, commonly packaged as iproute2.
 
+When veth is unavailable on the host, the same test executable can run under
+a matching x86-64 guest kernel and veth module. With QEMU, static BusyBox and
+the host's iproute2 and util-linux tools available, run:
+
+```sh
+meson setup build-netns -Denable_namespace_tests=true -Dbuild_tests=true
+meson compile -C build-netns
+bash tests/run-namespace-vm.sh build-netns /path/to/vmlinuz /path/to/veth.ko.zst
+```
+
+The guest has no network device and loads veth before running both namespace
+tests. The console log records the kernel version and a pass marker for each
+test. QEMU uses software acceleration.
+
 ## License
 
 Copyright © 2026 Alexei Nasra. This project is licensed under the GNU Lesser General Public License, version 3 or any later version. See [LICENSE](LICENSE) and [COPYING](COPYING).
