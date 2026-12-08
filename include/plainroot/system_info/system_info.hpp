@@ -1,3 +1,11 @@
+/**
+ * @file
+ * @brief C++ ownership and access helpers for Linux resource samples.
+ *
+ * Use the sampler for aggregate CPU deltas and memory snapshots. The C++
+ * network helper owns its returned vector of interface counters.
+ */
+
 #ifndef PLAINROOT_SYSTEM_INFO_SYSTEM_INFO_HPP
 #define PLAINROOT_SYSTEM_INFO_SYSTEM_INFO_HPP
 
